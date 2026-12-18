@@ -53,13 +53,35 @@ The terminal always shows what JARVIS is doing with a live spinner:
 - No arbitrary shell execution from voice. Tools are an allowlist in `jarvis/tools.py` — add your own there.
 - Everything local: Whisper, Ollama, TTS run on your machine.
 
-## Wake word (phase 2, not wired up yet)
-Hands-free "Hey Jarvis" via openwakeword is the next phase — the
-`"wake_word"` flag in `config.json` is reserved for it and does nothing yet.
-For now it's push-to-talk: press Enter, speak, recording stops on silence.
+## Always-on mode (recommended daily use)
+Run JARVIS once and it stays in the system tray until you quit or shut down.
+
+- **`start-jarvis.bat`**: start it now (no console window; look for the round icon by the clock,
+  possibly under the **^** arrow).
+- **`install-autostart.bat`**: start it automatically every time you log in.
+  `uninstall-autostart.bat` undoes this.
+
+Using it:
+- Say **"Hey Jarvis"**, wait for the **beep**, then say your command.
+- Or press **Ctrl+Alt+J**, beep, command (no wake word needed).
+- **Ctrl+Alt+M** mutes/unmutes the wake word (low beep = muted, high beep = listening).
+- Risky actions are confirmed by voice: "Should I close chrome? Say yes or no", then answer
+  "yes / haan / theek hai" or "no / nahi / mat karo".
+- Tray icon colour: green ring = waiting for "Hey Jarvis", bright green = listening,
+  cyan = recognising, purple = thinking, blue = speaking, grey = muted, yellow = loading.
+- Right-click the tray icon: Talk now, Mute, Open log, Quit JARVIS.
+
+The wake word runs offline on the CPU (openWakeWord). Audio is only scored for "Hey Jarvis";
+nothing is recorded or transcribed until it fires. Hotkeys and threshold are in `config.json`
+(`hotkey_talk`, `hotkey_mute`, `wake_threshold`: raise it if it triggers by itself, lower it
+if it misses you). Log: `%LOCALAPPDATA%\jarvis-local\jarvis.log`.
+
+`run.bat` is still there as the push-to-talk console version (press Enter, speak).
 
 ## Project structure
-- `jarvis/main.py` — entry point, push-to-talk loop, `--mic-test`
+- `jarvis/main.py` — entry point, push-to-talk loop, `--mic-test`, `--always-on`
+- `jarvis/background.py` — always-on tray app, hotkeys, voice confirmation
+- `jarvis/wake.py` — "Hey Jarvis" wake word (openWakeWord)
 - `jarvis/stt.py` — faster-whisper transcription, noise calibration, GPU→CPU fallback
 - `jarvis/status.py` — live terminal status spinner
 - `jarvis/tts.py` — voice reply (pyttsx3, Piper-ready)
@@ -70,4 +92,4 @@ For now it's push-to-talk: press Enter, speak, recording stops on silence.
 - `tests/` — `python -m pytest tests -q`
 
 ## Roadmap ideas
-Wake word (openwakeword), screen understanding (vision model), Gmail/Calendar tools, hand-gesture mouse, HUD overlay, memory.
+Screen understanding (vision model), Gmail/Calendar tools, hand-gesture mouse, HUD overlay, memory.

@@ -28,8 +28,9 @@ def noise_peak(audio) -> float:
 
 
 def threshold_for(noise: float) -> float:
-    """Speech threshold: comfortably above room noise, never below 0.01."""
-    return round(max(0.01, noise * 2.5), 4)
+    """Speech threshold: comfortably above room noise, never below 0.01, and capped
+    at 0.08 so a noisy moment during calibration can't make normal speech too quiet."""
+    return round(min(0.08, max(0.01, noise * 2.5)), 4)
 
 
 def _add_cuda_dll_dirs() -> None:

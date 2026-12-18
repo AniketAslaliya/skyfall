@@ -19,10 +19,25 @@ if os.name == "nt":
     os.system("")  # enables ANSI colour codes in the Windows console
 
 _lock = threading.Lock()
+_subscribers = []
+
+
+def subscribe(fn) -> None:
+    """fn(state) is called on every state change, e.g. to recolour the tray icon.
+    The state 'idle' means waiting for the wake word / hotkey."""
+    _subscribers.append(fn)
+
+
+def notify(state: str) -> None:
+    for fn in list(_subscribers):
+        try:
+            fn(state)
+        except Exception:
+            pass
 
 
 def _enabled() -> bool:
-    return sys.stdout.isatty()
+    return sys.stdout is not None and sys.stdout.isatty()
 
 
 def label(state: str, frame: str = "", elapsed: float = 0.0) -> str:
@@ -34,6 +49,7 @@ def label(state: str, frame: str = "", elapsed: float = 0.0) -> str:
 @contextmanager
 def status(state: str):
     """Show an animated status line while the block runs; clears it afterwards."""
+    notify(state)
     if not _enabled():
         yield
         return

@@ -4,6 +4,7 @@ Usage:
   python -m jarvis                        push-to-talk voice loop
   python -m jarvis --text "open chrome"   one typed command (great for testing)
   python -m jarvis --mic-test             speak; shows what was heard + parsed, runs nothing
+  python -m jarvis --always-on            tray app: "Hey Jarvis" / Ctrl+Alt+J, runs until quit
 """
 import argparse
 import json
@@ -11,7 +12,7 @@ import time
 from pathlib import Path
 
 from . import brain, tools
-from .intents import parse
+from .intents import describe, is_yes, parse
 from .status import status
 from .tts import Speaker
 
@@ -21,11 +22,14 @@ DEFAULT_PROMPT = ("Jarvis, Chrome kholo. WhatsApp kholo. Volume badhao. Time kya
                   "Open VS Code. Search karo.")
 
 
-def handle(text: str, speaker: Speaker, confirm=input) -> str:
+def type_confirm(question: str) -> str:
+    return input(f"JARVIS: {question} (y/n) ")
+
+
+def handle(text: str, speaker: Speaker, confirm=type_confirm) -> str:
     intent = parse(text)
     if intent.risky and CONFIG.get("confirm_risky", True):
-        answer = confirm(f"JARVIS: Confirm {intent.action} {intent.arg}? (y/n) ")
-        if answer.strip().lower() not in ("y", "yes"):
+        if not is_yes(confirm(describe(intent)) or ""):
             speaker.say("Cancelled.")
             return "cancelled"
     try:
@@ -84,6 +88,8 @@ def main() -> None:
     ap.add_argument("--text", help="run one typed command and exit")
     ap.add_argument("--mic-test", action="store_true",
                     help="check voice recognition without running commands")
+    ap.add_argument("--always-on", action="store_true",
+                    help="tray app: wake word + hotkeys, runs until you quit")
     args = ap.parse_args()
     speaker = Speaker(CONFIG.get("voice_rate", 175))
 
@@ -95,6 +101,10 @@ def main() -> None:
                   CONFIG.get("ollama_keep_alive", "30m"), CONFIG.get("ollama_num_ctx", 2048))
     if args.mic_test:
         mic_test()
+        return
+    if args.always_on:
+        from .background import run
+        run(CONFIG, handle, make_listener, speaker)
         return
 
     listener = make_listener()

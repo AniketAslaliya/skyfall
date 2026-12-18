@@ -5,3 +5,7 @@ pyttsx3>=2.90
 requests>=2.31
 psutil>=5.9
 pyautogui>=0.9.54
+openwakeword>=0.6
+keyboard>=0.13
+pystray>=0.19
+pillow>=10

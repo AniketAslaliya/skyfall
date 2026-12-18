@@ -30,6 +30,26 @@ SITES = {
 }
 
 
+_NO = re.compile(r"\b(no|nope|nah|nahi|nahin|mat|cancel|stop|don't|dont|ruko|rehne do)\b")
+_YES = re.compile(r"\b(yes|yeah|yep|yup|sure|ok|okay|confirm|go ahead|do it|haan|haa|han|ha|"
+                  r"ji|ji haan|kar do|kardo|karo|bilkul|theek hai|thik hai)\b")
+
+
+def is_yes(answer: str) -> bool:
+    """Spoken or typed confirmation. Any 'no' word wins, so 'no, don't' is never a yes."""
+    a = " " + answer.lower().strip(" .!?") + " "
+    if a.strip() in ("y",):
+        return True
+    return not _NO.search(a) and bool(_YES.search(a))
+
+
+def describe(intent: Intent) -> str:
+    """Human question for a risky action: 'Should I close chrome?'."""
+    what = {"close_app": f"close {intent.arg}", "lock": "lock the PC",
+            "shutdown": "shut down the PC"}.get(intent.action, f"{intent.action} {intent.arg}")
+    return f"Should I {what.strip()}?"
+
+
 def parse(text: str) -> Intent:
     # Preserve case for dictated typing ("type Hello, World!").
     m = re.search(r"\btype (.+)", text.strip(), re.IGNORECASE)

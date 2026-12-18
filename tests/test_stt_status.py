@@ -11,6 +11,7 @@ from jarvis.stt import BLOCK, noise_peak, threshold_for
 def test_threshold_floor_and_scaling():
     assert threshold_for(0.0) == 0.01  # silent room: never below the floor
     assert threshold_for(0.02) == 0.05  # noisy room: 2.5x the noise
+    assert threshold_for(0.0463) == 0.08  # noise spike while calibrating: capped
 
 
 def test_noise_peak_ignores_one_click():
