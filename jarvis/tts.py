@@ -3,6 +3,9 @@ The engine is created fresh for each reply: reusing one engine across
 runAndWait() calls is a well-known pyttsx3 hang on Windows."""
 
 
+from .status import status
+
+
 class Speaker:
     def __init__(self, rate: int = 175):
         self.rate = rate
@@ -14,7 +17,8 @@ class Speaker:
             engine = pyttsx3.init()
             engine.setProperty("rate", self.rate)
             engine.say(text)
-            engine.runAndWait()
+            with status("Speaking"):
+                engine.runAndWait()
             engine.stop()
         except Exception:
             pass  # text reply already printed; never crash the loop for TTS

@@ -1,0 +1,4 @@
+# Optional: NVIDIA GPU speech recognition (setup.bat installs these if nvidia-smi exists).
+# Without them JARVIS falls back to CPU automatically.
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*
