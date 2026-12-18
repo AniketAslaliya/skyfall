@@ -1,31 +1,138 @@
 """Windows actions. Allowlist only - no arbitrary shell from voice."""
+import json
 import os
+import re
+import shutil
 import subprocess
+import time
 import webbrowser
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote_plus
 
 
-def open_app(name: str) -> str:
-    folders = {"downloads": Path.home() / "Downloads", "documents": Path.home() / "Documents"}
+FOLDERS = {"downloads": Path.home() / "Downloads", "documents": Path.home() / "Documents",
+           "desktop": Path.home() / "Desktop", "pictures": Path.home() / "Pictures"}
+_CACHE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "jarvis-local" / "startapps.json"
+_CACHE_MAX_AGE = 24 * 3600
+
+
+def _in_app_paths(name: str) -> bool:
+    """True if the app is registered under Windows 'App Paths' (how `start` finds chrome)."""
     try:
-        if name in folders:
-            os.startfile(folders[name])  # noqa: S606 - Windows only
-        elif name.endswith(":"):
-            os.startfile(name)
+        import winreg
+    except ImportError:
+        return False
+    key = rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{name}.exe"
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            winreg.CloseKey(winreg.OpenKey(hive, key))
+            return True
+        except OSError:
+            pass
+    return False
+
+
+def _start_apps(refresh: bool = False) -> dict:
+    """Start-menu apps {lowercase name: AppID}, including Store apps. Cached for a day."""
+    try:
+        if not refresh and time.time() - _CACHE.stat().st_mtime < _CACHE_MAX_AGE:
+            return json.loads(_CACHE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+             "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress"],
+            capture_output=True, text=True, encoding="utf-8", timeout=20,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        rows = json.loads(r.stdout or "[]")
+        rows = [rows] if isinstance(rows, dict) else rows
+        apps = {row["Name"].lower(): row["AppID"] for row in rows if row.get("Name")}
+        _CACHE.parent.mkdir(parents=True, exist_ok=True)
+        _CACHE.write_text(json.dumps(apps), encoding="utf-8")
+        return apps
+    except Exception:
+        return {}
+
+
+def match_start_app(name: str, apps: dict):
+    """Best Start-menu entry for a spoken name: exact, then shortest whole-word
+    match ("teams" -> "Microsoft Teams", not "Teams Machine-Wide Installer"),
+    then shortest plain prefix."""
+    name = name.lower().strip()
+    if not name:
+        return None
+    if name in apps:
+        return apps[name]
+    for test in (lambda n: re.search(rf"\b{re.escape(name)}\b", n),
+                 lambda n: n.startswith(name)):
+        hits = sorted((n for n in apps if test(n)), key=len)
+        if hits:
+            return apps[hits[0]]
+    return None
+
+
+def resolve_app(name: str, which=shutil.which, app_paths=_in_app_paths, start_apps=_start_apps):
+    """Return (kind, target) for an app name, or None if nothing matches.
+    kind: 'folder' | 'uri' | 'exe' | 'appid'."""
+    if name in FOLDERS:
+        return "folder", str(FOLDERS[name])
+    if name.endswith(":"):
+        return "uri", name
+    if " " not in name and (which(name) or app_paths(name)):
+        return "exe", name
+    appid = match_start_app(name, start_apps())
+    if appid is None:  # maybe installed since the cache was written
+        appid = match_start_app(name, start_apps(refresh=True))
+    return ("appid", appid) if appid else None
+
+
+def open_app(name: str) -> str:
+    target = resolve_app(name)
+    if target is None:
+        return f"I couldn't find an app called {name}."
+    kind, value = target
+    try:
+        if kind in ("folder", "uri"):
+            os.startfile(value)  # noqa: S606 - Windows only
+        elif kind == "exe":
+            # 'start' resolves PATH and App Paths entries (chrome, winword, ...)
+            subprocess.Popen(["cmd", "/c", "start", "", value], shell=False,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         else:
-            # 'start' resolves installed apps / App Paths on Windows
-            subprocess.Popen(["cmd", "/c", "start", "", name], shell=False)
+            subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + value])
         return f"Opening {name}."
     except Exception:
-        return f"I couldn't open {name}. Is it installed?"
+        return f"I couldn't open {name}."
+
+
+def matching_exes(name: str, running) -> set:
+    """Running exe names for an app: 'chrome' -> chrome.exe, 'whatsapp' -> WhatsApp.Root.exe."""
+    stem = name.lower().removesuffix(".exe")
+    out = set()
+    for exe in running:
+        s = exe.lower().removesuffix(".exe")
+        if s == stem or s.startswith(stem + "."):
+            out.add(exe)
+    return out
 
 
 def close_app(name: str) -> str:
-    exe = name if name.endswith(".exe") else name + ".exe"
-    r = subprocess.run(["taskkill", "/IM", exe], capture_output=True, text=True)
-    return f"Closed {name}." if r.returncode == 0 else f"{name} doesn't seem to be running."
+    try:
+        import psutil
+        running = {p.info["name"] for p in psutil.process_iter(["name"]) if p.info["name"]}
+    except Exception:
+        running = {name if name.endswith(".exe") else name + ".exe"}
+    exes = matching_exes(name, running)
+    if not exes:
+        return f"{name} doesn't seem to be running."
+    ok = False
+    for exe in exes:  # graceful close (no /F) so apps can save state
+        r = subprocess.run(["taskkill", "/IM", exe], capture_output=True, text=True)
+        ok = ok or r.returncode == 0
+    return f"Closed {name}." if ok else f"I couldn't close {name}."
 
 
 def open_url(url: str) -> str:
