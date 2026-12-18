@@ -1,1 +1,1 @@
-{"confirm_risky":true,"ollama_model":"qwen2.5:3b","ollama_url":"http://localhost:11434","voice_rate":175,"wake_word":false,"whisper_model":"base"}
+{"confirm_risky":true,"ollama_keep_alive":"30m","ollama_num_ctx":2048,"ollama_model":"llama3.2:3b","ollama_url":"http://localhost:11434","voice_rate":175,"wake_word":false,"whisper_model":"base"}

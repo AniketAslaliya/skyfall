@@ -24,7 +24,9 @@ def handle(text: str, speaker: Speaker, confirm=input) -> str:
             return "cancelled"
     try:
         if intent.action == "chat":
-            reply = brain.ask(intent.arg, CONFIG["ollama_model"], CONFIG["ollama_url"])
+            reply = brain.ask(intent.arg, CONFIG["ollama_model"], CONFIG["ollama_url"],
+                              keep_alive=CONFIG.get("ollama_keep_alive", "30m"),
+                              num_ctx=CONFIG.get("ollama_num_ctx", 2048))
         else:
             reply = tools.DISPATCH[intent.action](intent.arg)
     except Exception as exc:  # one bad command must never kill JARVIS
@@ -43,6 +45,8 @@ def main() -> None:
         handle(args.text, speaker)
         return
 
+    brain.warm_up(CONFIG["ollama_model"], CONFIG["ollama_url"],
+                  CONFIG.get("ollama_keep_alive", "30m"), CONFIG.get("ollama_num_ctx", 2048))
     from .stt import Listener
     listener = Listener(CONFIG.get("whisper_model", "base"))
     speaker.say("JARVIS online. Press Enter and speak, or type a command. Say exit to quit.")
